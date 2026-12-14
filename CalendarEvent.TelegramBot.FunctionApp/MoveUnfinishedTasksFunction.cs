@@ -13,15 +13,18 @@ namespace CalendarEvent.TelegramBot.FunctionApp
         private readonly ILogger<MoveUnfinishedTasksFunction> _logger;
         private readonly IUserTokenRepository _userTokenRepository;
         private readonly ICalendarClient _calendarClient;
+        private readonly IAuthService _authService;
 
         public MoveUnfinishedTasksFunction(
             ILogger<MoveUnfinishedTasksFunction> logger,
             IUserTokenRepository userTokenRepository,
-            ICalendarClient calendarClient)
+            ICalendarClient calendarClient,
+            IAuthService authService)
         {
             _logger = logger;
             _userTokenRepository = userTokenRepository;
             _calendarClient = calendarClient;
+            _authService = authService;
         }
 
         /// <summary>
@@ -42,6 +45,7 @@ namespace CalendarEvent.TelegramBot.FunctionApp
                 var userIds = await _userTokenRepository.GetAllUserIdsAsync(ct);
                 var userCount = 0;
                 var totalTasksMoved = 0;
+                var expiredUserCount = 0;
 
                 foreach (var userId in userIds)
                 {
@@ -79,11 +83,31 @@ namespace CalendarEvent.TelegramBot.FunctionApp
                                 _logger.LogInformation("Moved task '{Title}' to tomorrow for user {UserId}", 
                                     task.Title, userId);
                             }
-                            catch (Exception ex)
+                            catch (Exception ex) when (ex is not CalendarAuthorizationExpiredException)
                             {
-                                _logger.LogError(ex, "Failed to move task '{Title}' for user {UserId}", 
+                                _logger.LogError(ex, "Failed to move task '{Title}' for user {UserId}",
                                     task.Title, userId);
                             }
+                        }
+                    }
+                    catch (CalendarAuthorizationExpiredException ex)
+                    {
+                        // Expected when the user revoked access or the grant expired: not an error, and
+                        // retrying tomorrow cannot help. Drop the token and ask the user to /login once.
+                        expiredUserCount++;
+                        _logger.LogWarning(
+                            "Google rejected the stored token of user {UserId} ({Reason}); removing it and asking for /login",
+                            userId, ex.InnerException?.Message ?? ex.Message);
+
+                        // Tokens are keyed by Telegram user id, which is also the private chat id
+                        // (GoogleAuthCallbackHandler relies on the same mapping).
+                        if (long.TryParse(userId, out var chatId))
+                        {
+                            await _authService.HandleExpiredAuthorizationAsync(userId, chatId, ct);
+                        }
+                        else
+                        {
+                            await _userTokenRepository.DeleteAsync(userId, ct);
                         }
                     }
                     catch (Exception ex)
@@ -93,8 +117,9 @@ namespace CalendarEvent.TelegramBot.FunctionApp
                 }
 
                 _logger.LogInformation(
-                    "MoveUnfinishedTasks completed. Processed {UserCount} users, moved {TaskCount} tasks",
-                    userCount, totalTasksMoved);
+                    "MoveUnfinishedTasks completed. Processed {UserCount} users, moved {TaskCount} tasks, " +
+                    "{ExpiredUserCount} users must /login again",
+                    userCount, totalTasksMoved, expiredUserCount);
             }
             catch (Exception ex)
             {

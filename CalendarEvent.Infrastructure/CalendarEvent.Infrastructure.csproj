@@ -21,4 +21,8 @@
     <ProjectReference Include="..\CalendarEvent.Application\CalendarEvent.Application.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="CalendarEvent.Infrastructure.Tests" />
+  </ItemGroup>
+
 </Project>

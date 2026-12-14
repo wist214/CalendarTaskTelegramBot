@@ -41,6 +41,10 @@ namespace CalendarEvent.Infrastructure.Calendar
 
                 return new CalendarTask(created.Title, dueDate, false);
             }
+            catch (Exception ex) when (IsInvalidGrant(ex))
+            {
+                throw ExpiredAuthorization(ex);
+            }
             catch (Exception ex)
             {
                 logger.LogError($"An error occurred while creating a meeting, ex={ex}");
@@ -70,6 +74,10 @@ namespace CalendarEvent.Infrastructure.Calendar
 
                 logger.LogInformation($" [1]{created.Start}, [2]{created.Start.DateTimeDateTimeOffset.Value}, [3]{created.Start.DateTimeDateTimeOffset.Value.LocalDateTime}, [4]{created.Start.DateTimeDateTimeOffset.Value.DateTime}, [5]{created.Start.DateTime}");
                 return new CalendarMeeting(meeting.Title, created.Start.DateTimeDateTimeOffset.Value.DateTime, created.End.DateTimeDateTimeOffset.Value.DateTime);
+            }
+            catch (Exception ex) when (IsInvalidGrant(ex))
+            {
+                throw ExpiredAuthorization(ex);
             }
             catch (Exception ex)
             {
@@ -132,6 +140,10 @@ namespace CalendarEvent.Infrastructure.Calendar
                 logger.LogInformation("Found {Count} incomplete tasks for {Date}", result.Count, targetDate);
                 return result;
             }
+            catch (Exception ex) when (IsInvalidGrant(ex))
+            {
+                throw ExpiredAuthorization(ex);
+            }
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error getting incomplete tasks for date {Date}", date);
@@ -155,6 +167,10 @@ namespace CalendarEvent.Infrastructure.Calendar
                 await tasksService.Tasks.Update(existingTask, "@default", taskId).ExecuteAsync(ct);
 
                 logger.LogInformation("Updated task {TaskId} due date to {NewDueDate}", taskId, newDueDate);
+            }
+            catch (Exception ex) when (IsInvalidGrant(ex))
+            {
+                throw ExpiredAuthorization(ex);
             }
             catch (Exception ex)
             {
@@ -207,7 +223,9 @@ namespace CalendarEvent.Infrastructure.Calendar
             var expiresAtUtc = tokenResponse.IssuedUtc.AddSeconds(tokenResponse.ExpiresInSeconds.Value);
             if (DateTime.UtcNow >= expiresAtUtc.AddSeconds(-60))
             {
-                var success = Task.Run(async () => await credential.RefreshTokenAsync(CancellationToken.None)).Result;
+                // A dead refresh token surfaces here as TokenResponseException("invalid_grant");
+                // the public methods turn it into CalendarAuthorizationExpiredException.
+                var success = await credential.RefreshTokenAsync(ct);
                 if (!success)
                 {
                     throw new InvalidOperationException("Не удалось обновить access token через refresh token");
@@ -232,11 +250,30 @@ namespace CalendarEvent.Infrastructure.Calendar
             return new UserCredential(flow, "user", tokenResponse);
         }
 
+        /// <summary>
+        /// Google's token endpoint answers "invalid_grant" when the refresh token was revoked or expired.
+        /// The old sync-over-async refresh wrapped it in an AggregateException, so unwrap that too.
+        /// </summary>
+        internal static bool IsInvalidGrant(Exception ex)
+        {
+            if (ex is AggregateException aggregate)
+            {
+                return aggregate.Flatten().InnerExceptions.Any(IsInvalidGrant);
+            }
+
+            return ex is TokenResponseException tokenError
+                   && string.Equals(tokenError.Error?.Error, "invalid_grant", StringComparison.Ordinal);
+        }
+
+        private static CalendarAuthorizationExpiredException ExpiredAuthorization(Exception ex)
+            => new("Google rejected the stored refresh token (invalid_grant); the user has to /login again.", ex);
+
+        /// <summary>Test seam: lets tests stand in for Google's token endpoint.</summary>
+        internal Google.Apis.Http.IHttpClientFactory? TokenHttpClientFactory { get; init; }
+
         private GoogleAuthorizationCodeFlow CreateFlow()
         {
-            logger.LogError($"ClientID={_settings.ClientId}, ClientSecret={_settings.ClientSecret}");
-
-            return new GoogleAuthorizationCodeFlow(new GoogleAuthorizationCodeFlow.Initializer
+            var initializer = new GoogleAuthorizationCodeFlow.Initializer
             {
                 ClientSecrets = new ClientSecrets
                 {
@@ -249,8 +286,15 @@ namespace CalendarEvent.Infrastructure.Calendar
                     TasksService.Scope.Tasks,
                     TasksService.Scope.TasksReadonly
                 },
-                Prompt = "consent",  
-            });
+                Prompt = "consent",
+            };
+
+            if (TokenHttpClientFactory != null)
+            {
+                initializer.HttpClientFactory = TokenHttpClientFactory;
+            }
+
+            return new GoogleAuthorizationCodeFlow(initializer);
         }
     }
 }
