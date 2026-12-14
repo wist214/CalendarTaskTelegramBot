@@ -1,12 +1,7 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Hosting;
-using Telegram.Bot.Types.Enums;
+﻿using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Telegram.Bot;
+using Telegram.Bot.Types.Enums;
 
 namespace CalendarEvent.TelegramBot.FunctionApp
 {
@@ -14,21 +9,34 @@ namespace CalendarEvent.TelegramBot.FunctionApp
     {
         private readonly ITelegramBotClient _bot;
         private readonly string _webhookUrl;
+        private readonly ILogger<WebhookSetupService> _logger;
 
-        public WebhookSetupService(ITelegramBotClient bot)
+        public WebhookSetupService(ITelegramBotClient bot, ILogger<WebhookSetupService> logger)
         {
             _bot = bot;
             _webhookUrl = Environment.GetEnvironmentVariable("WEBHOOK_URL");
+            _logger = logger;
+            _logger.LogInformation($"webhookURL was retrieved WebHookUrl={_webhookUrl}");
         }
 
         public async Task StartAsync(CancellationToken cancellationToken)
         {
-            // Устанавливаем webhook один раз при старте
-            await _bot.SetWebhook(
-                url: _webhookUrl,
-                allowedUpdates: Array.Empty<UpdateType>(), // все апдейты
-                cancellationToken: cancellationToken
-            );
+            try
+            {
+                // Устанавливаем webhook один раз при старте
+                await _bot.SetWebhook(
+                    url: _webhookUrl,
+                    allowedUpdates: Array.Empty<UpdateType>(), // все апдейты
+                    cancellationToken: cancellationToken
+                );
+
+                _logger.LogInformation("Telegram bot webhook set successfully.");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"An error occurred while setting telegram bot webhook. ex={ex.Message}");
+            }
+           
         }
 
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;

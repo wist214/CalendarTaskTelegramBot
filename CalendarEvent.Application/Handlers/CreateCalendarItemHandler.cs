@@ -15,6 +15,8 @@ namespace CalendarEvent.Application.Handlers
             {
                 var result = await calendarEventStore.CreateAsync(request.UserId, request.Title, cancellationToken);
 
+                logger.LogInformation($"Request={request?.ChatId}, {request?.Title}, {request?.UserId}");
+                
                 await mediator.Publish(new CalendarItemCreatedNotification(
                     request.UserId,
                     request.ChatId,
@@ -32,6 +34,8 @@ namespace CalendarEvent.Application.Handlers
                     request.Title,
                     errorMessage
                 ), cancellationToken);
+
+                logger.LogError($"Error - {ex.Message}");
             }
             catch (Exception ex)
             {
@@ -43,6 +47,8 @@ namespace CalendarEvent.Application.Handlers
                     request.Title,
                     errorMessage
                 ), cancellationToken);
+
+                logger.LogError($"Error - {ex.Message}");
             }
         }
     }

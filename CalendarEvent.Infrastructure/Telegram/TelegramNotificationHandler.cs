@@ -14,8 +14,8 @@ namespace CalendarEvent.Infrastructure.Telegram
         {
             
             var message = notification.Type == MessageType.Task 
-                ? $"✅ Задача [{notification.Title}] создана на {notification.Date.LocalDateTime:dd.MM.yyyy HH:mm}" 
-                : $"✅ Событие [{notification.Title}] создано на {notification.Date.LocalDateTime:dd.MM.yyyy HH:mm}";
+                ? notification.Date.HasValue ? $"✅ Задача [{notification.Title}] создана на {notification.Date.Value.LocalDateTime:dd.MM.yyyy HH:mm}" : $"✅ Задача [{notification.Title}] создана"
+                : notification.Date.HasValue ? $"✅ Событие [{notification.Title}] создано на {notification.Date.Value.LocalDateTime:dd.MM.yyyy HH:mm}" : $"✅ Событие [{notification.Title}] создано";
 
             await sender.SendMessageAsync(notification.ChatId, message, null, ct);
         }

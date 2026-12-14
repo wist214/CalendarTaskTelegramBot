@@ -11,6 +11,7 @@ using Google.Apis.Calendar.v3.Data;
 using Google.Apis.Services;
 using Google.Apis.Tasks.v1;
 using Microsoft.Extensions.Logging;
+using Microsoft.VisualBasic;
 
 namespace CalendarEvent.Infrastructure.Calendar
 {
@@ -27,12 +28,18 @@ namespace CalendarEvent.Infrastructure.Calendar
                 var gTask = new Google.Apis.Tasks.v1.Data.Task
                 {
                     Title = task.Title,
-                    Due = task.Due.LocalDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'")
                 };
+
+                if (task.Due != null)
+                {
+                    gTask.Due = task.Due.Value.LocalDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'");
+                }
 
                 var created = await tasksService.Tasks.Insert(gTask, "@default").ExecuteAsync(ct);
 
-                return new CalendarTask(created.Title, DateTime.Parse(created.Due), false);
+                var dueDate = DateTime.TryParse(created.Due, out var dt) ? new DateTimeOffset(dt) : (DateTimeOffset?)null;
+
+                return new CalendarTask(created.Title, dueDate, false);
             }
             catch (Exception ex)
             {
@@ -74,6 +81,86 @@ namespace CalendarEvent.Infrastructure.Calendar
         public Task<List<CalendarTask>> GetTasksAsync(DateTimeOffset date, UserToken token, CancellationToken ct)
         {
             throw new NotImplementedException();
+        }
+
+        public async Task<List<GoogleTaskItem>> GetIncompleteTasksForDateAsync(DateTimeOffset date, UserToken token, CancellationToken ct)
+        {
+            try
+            {
+                var tasksService = await InitializeTaskService(token, ct);
+
+                // Get all tasks from the default task list
+                var request = tasksService.Tasks.List("@default");
+                request.ShowCompleted = true;
+                request.ShowHidden = false;
+                
+                var tasks = await request.ExecuteAsync(ct);
+                var result = new List<GoogleTaskItem>();
+
+                if (tasks.Items == null)
+                    return result;
+
+                var targetDate = date.Date;
+
+                foreach (var task in tasks.Items)
+                {
+                    // Skip completed tasks
+                    if (task.Status == "completed")
+                        continue;
+
+                    // Check if task has a due date
+                    if (string.IsNullOrEmpty(task.Due))
+                        continue;
+
+                    // Parse due date
+                    if (DateTime.TryParse(task.Due, out var dueDate))
+                    {
+                        // Check if the task is due on the target date
+                        if (dueDate.Date == targetDate)
+                        {
+                            result.Add(new GoogleTaskItem
+                            {
+                                Id = task.Id,
+                                Title = task.Title,
+                                Due = dueDate,
+                                IsCompleted = task.Status == "completed"
+                            });
+                        }
+                    }
+                }
+
+                logger.LogInformation("Found {Count} incomplete tasks for {Date}", result.Count, targetDate);
+                return result;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Error getting incomplete tasks for date {Date}", date);
+                throw;
+            }
+        }
+
+        public async Task UpdateTaskDueDateAsync(string taskId, DateTimeOffset newDueDate, UserToken token, CancellationToken ct)
+        {
+            try
+            {
+                var tasksService = await InitializeTaskService(token, ct);
+
+                // Get the existing task
+                var existingTask = await tasksService.Tasks.Get("@default", taskId).ExecuteAsync(ct);
+
+                // Update only the due date
+                existingTask.Due = newDueDate.LocalDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'");
+
+                // Update the task
+                await tasksService.Tasks.Update(existingTask, "@default", taskId).ExecuteAsync(ct);
+
+                logger.LogInformation("Updated task {TaskId} due date to {NewDueDate}", taskId, newDueDate);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Error updating task {TaskId} due date", taskId);
+                throw;
+            }
         }
 
         private DateTimeOffset ConvertToDateTimeOffset(DateTime dateTime, TimeZoneInfo tz)

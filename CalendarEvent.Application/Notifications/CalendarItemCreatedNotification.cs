@@ -8,6 +8,6 @@ namespace CalendarEvent.Application.Notifications
         long ChatId,
         string Title,
         MessageType Type,
-        DateTimeOffset Date
+        DateTimeOffset? Date
     ) : INotification;
 }

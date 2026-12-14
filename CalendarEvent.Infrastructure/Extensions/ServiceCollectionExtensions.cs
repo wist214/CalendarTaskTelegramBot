@@ -33,7 +33,17 @@ namespace CalendarEvent.Infrastructure.Extensions
             services.AddSingleton<IAuthUrlProvider, GoogleAuthUrlProvider>();
             services.AddSingleton<IMessageSender, TelegramApiClient>();
             services.AddSingleton<IAuthService, TelegramAuthService>();
-            services.AddSingleton<ICalendarEntryParser, CalendarEntryParser>();
+            
+            // Calendar entry parser - use OpenAI if API key is configured, otherwise fallback to regex
+            var useOpenAiParser = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OPENAI_API_KEY"));
+            if (useOpenAiParser)
+            {
+                services.AddSingleton<ICalendarEntryParser, OpenAiCalendarEntryParser>();
+            }
+            else
+            {
+                services.AddSingleton<ICalendarEntryParser, CalendarEntryParser>();
+            }
 
             // Notification handlers
             services.AddTransient<INotificationHandler<CalendarItemCreatedNotification>, TelegramNotificationHandler>();
