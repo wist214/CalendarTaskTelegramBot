@@ -6,10 +6,9 @@ namespace CalendarEvent.Application.Handlers
 {
     public class ProcessOAuthCallbackHandler(IAuthCallbackHandler authCallbackHandler) : IRequestHandler<ProcessOAuthCallbackCommand>
     {
-        public Task Handle(ProcessOAuthCallbackCommand request, CancellationToken cancellationToken)
+        public async Task Handle(ProcessOAuthCallbackCommand request, CancellationToken cancellationToken)
         {
-            authCallbackHandler.HandleCallbackAsync(request.Code, request.State, cancellationToken);
-            return Task.CompletedTask;
+            await authCallbackHandler.HandleCallbackAsync(request.Code, request.State, cancellationToken);
         }
     }
 }

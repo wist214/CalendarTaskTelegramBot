@@ -36,7 +36,7 @@ namespace CalendarEvent.Infrastructure.Calendar
             // 1) Находим дату (первое совпадение)
             var dateMatch = DatePattern.Matches(message).Cast<Match>().FirstOrDefault(m => m.Success);
 
-            DateTime date = DateTime.Today;
+            DateTime? date = null;
             if (dateMatch != null)
             {
                 if (dateMatch.Groups["date"].Success)
@@ -74,7 +74,7 @@ namespace CalendarEvent.Infrastructure.Calendar
             bool Overlaps(Match? a, Match? b) =>
                 a != null && b != null && !(a.Index + a.Length <= b.Index || b.Index + b.Length <= a.Index);
 
-            TimeSpan time = TimeSpan.Zero;
+            TimeSpan? time = null;
             Match? timeMatch = TimeExactPattern.Matches(message).Cast<Match>()
                 .FirstOrDefault(m => dateMatch == null || !Overlaps(m, dateMatch));
 
@@ -106,8 +106,6 @@ namespace CalendarEvent.Infrastructure.Calendar
                     }
                 }
             }
-
-            var dateTime = date.Date + time;
 
             // --- 3) Чистим summary: вырезаем найденные куски + «в/на» рядом со временем/датой
             var spans = new List<(int start, int length)>();
@@ -159,25 +157,37 @@ namespace CalendarEvent.Infrastructure.Calendar
             if (!string.IsNullOrEmpty(cleaned))
                 cleaned = char.ToUpper(cleaned[0]) + cleaned[1..];
 
-            // 4) Intent
-            bool hasDate = dateMatch != null;
-            bool hasTime = timeMatch != null;
-
-            // если есть время — всегда Meeting; иначе Task
+            // 4) Determine type: if we have time → Meeting, otherwise → Task
+            bool hasTime = time.HasValue;
             var type = hasTime ? MessageType.Meeting : MessageType.Task;
 
-            var startDate = date.Date + time; // для Task это будет просто дата + 00:00
+            // Default date to today if not specified
+            DateTime baseDate = date ?? DateTime.Today;
 
-            var result = new CalendarEntryParseResult
+            CalendarEntryParseResult result;
+
+            if (type == MessageType.Meeting)
             {
-                Type = type,
-                Task = type == MessageType.Task
-                    ? new CalendarTask(cleaned, startDate, false)
-                    : null,
-                Meeting = type == MessageType.Meeting
-                    ? new CalendarMeeting(cleaned, startDate, startDate.AddHours(1))
-                    : null
-            };
+                // Meeting: has specific time
+                DateTime startDate = baseDate.Date + time!.Value;
+                result = new CalendarEntryParseResult
+                {
+                    Type = MessageType.Meeting,
+                    Meeting = new CalendarMeeting(cleaned, startDate, startDate.AddHours(1)),
+                    Task = null
+                };
+            }
+            else
+            {
+                // Task: no specific time - set to 12:00 noon so Google Calendar shows it on the correct day
+                DateTimeOffset dueDate = baseDate.Date.AddHours(12);
+                result = new CalendarEntryParseResult
+                {
+                    Type = MessageType.Task,
+                    Task = new CalendarTask(cleaned, dueDate, false),
+                    Meeting = null
+                };
+            }
 
             return Task.FromResult(result);
         }

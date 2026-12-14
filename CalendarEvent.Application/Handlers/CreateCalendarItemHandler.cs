@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace CalendarEvent.Application.Handlers
 {
-    public class CreateCalendarItemHandler(ICalendarEventStore calendarEventStore, IMediator mediator, ILogger<CreateCalendarItemHandler> logger) : IRequestHandler<CreateCalendarItemCommand>
+    public class CreateCalendarItemHandler(ICalendarEventStore calendarEventStore, IMediator mediator, IAuthService authService, ILogger<CreateCalendarItemHandler> logger) : IRequestHandler<CreateCalendarItemCommand>
     {
         public async Task Handle(CreateCalendarItemCommand request, CancellationToken cancellationToken)
         {
@@ -15,6 +15,8 @@ namespace CalendarEvent.Application.Handlers
             {
                 var result = await calendarEventStore.CreateAsync(request.UserId, request.Title, cancellationToken);
 
+                logger.LogInformation($"Request={request?.ChatId}, {request?.Title}, {request?.UserId}");
+                
                 await mediator.Publish(new CalendarItemCreatedNotification(
                     request.UserId,
                     request.ChatId,
@@ -22,6 +24,13 @@ namespace CalendarEvent.Application.Handlers
                     result.Type,
                     result.Start
                 ), cancellationToken);
+            }
+            catch (CalendarAuthorizationExpiredException ex)
+            {
+                // The stored Google token is dead: forget it so /login works again, and tell the user.
+                logger.LogWarning("Google rejected the stored token of user {UserId} ({Reason}); asking for /login",
+                    request.UserId, ex.InnerException?.Message ?? ex.Message);
+                await authService.HandleExpiredAuthorizationAsync(request.UserId, request.ChatId, cancellationToken);
             }
             catch (AuthenticationException ex)
             {
@@ -32,6 +41,8 @@ namespace CalendarEvent.Application.Handlers
                     request.Title,
                     errorMessage
                 ), cancellationToken);
+
+                logger.LogError($"Error - {ex.Message}");
             }
             catch (Exception ex)
             {
@@ -43,6 +54,8 @@ namespace CalendarEvent.Application.Handlers
                     request.Title,
                     errorMessage
                 ), cancellationToken);
+
+                logger.LogError($"Error - {ex.Message}");
             }
         }
     }

@@ -52,6 +52,16 @@ namespace CalendarEvent.Infrastructure.Repositories
             {
             }
         }
+
+        public async Task<IEnumerable<string>> GetAllUserIdsAsync(CancellationToken ct)
+        {
+            var userIds = new List<string>();
+            await foreach (var entity in _table.QueryAsync<UserTokenEntity>(cancellationToken: ct))
+            {
+                userIds.Add(entity.PartitionKey);
+            }
+            return userIds;
+        }
     }
 
     public class UserTokenEntity : ITableEntity

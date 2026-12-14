@@ -1,8 +1,14 @@
 name: Build and deploy .NET Core application to Function App CalendarTaskTelegramBot
+# Manual only. This workflow targets a Function App named CalendarTaskTelegramBot that no longer exists,
+# uses the retired upload/download-artifact@v3 and a 2025-08 publish profile, so every push to main produced
+# a failed run. The live app is CalendarEventTelegramBotFunctionApp20251201022029 (Flex Consumption, RG
+# DefaultResourceGroup-EUS2) and is deployed by hand:
+#   dotnet publish CalendarEvent.TelegramBot.FunctionApp -c Release -o out
+#   (zip the contents of out/)
+#   az functionapp deployment source config-zip -g DefaultResourceGroup-EUS2 \
+#     -n CalendarEventTelegramBotFunctionApp20251201022029 --src app.zip
 on:
-  push:
-    branches:
-    - main
+  workflow_dispatch:
 env:
   AZURE_FUNCTIONAPP_NAME: CalendarTaskTelegramBot
   AZURE_FUNCTIONAPP_PACKAGE_PATH: CalendarEvent.TelegramBot.FunctionApp\published

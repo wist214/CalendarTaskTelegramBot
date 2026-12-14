@@ -6,7 +6,6 @@ using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Telegram.Bot.Types;
-using static System.Runtime.InteropServices.JavaScript.JSType;
 using JsonSerializer = System.Text.Json.JsonSerializer;
 
 namespace CalendarEvent.TelegramBot.FunctionApp;
@@ -15,17 +14,29 @@ public class TelegramWebhook(ITelegramBotService telegramBotService, IOptions<Go
 {
     [Function("TelegramWebhook")]
     public async Task Run(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "TelegramWebhook")] HttpRequest req,
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "TelegramWebhook")]
+        HttpRequest req,
         CancellationToken ct)
     {
-        var settings = options2.Value;
+        try
+        {
+            var settings = options2.Value;
 
-        logger.LogInformation($"Settings={settings.ApplicationName}, {settings.ClientId}, {settings.RedirectUri}");
-        var body = await new StreamReader(req.Body).ReadToEndAsync(ct);
+            logger.LogInformation($"Settings={settings.ApplicationName}, {settings.ClientId}, {settings.RedirectUri}");
+            var body = await new StreamReader(req.Body).ReadToEndAsync(ct);
 
-        var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-        var update = JsonSerializer.Deserialize<Update>(body, options);
+            var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+            var update = JsonSerializer.Deserialize<Update>(body, options);
 
-        await telegramBotService.HandleUpdateAsync(update, ct);
+            await telegramBotService.HandleUpdateAsync(update, ct);
+
+            logger.LogInformation($"Webhook handled update");
+
+        }
+        catch (Exception e)
+        {
+            logger.LogInformation($"Error={e.Message}");
+            throw;
+        }
     }
 }

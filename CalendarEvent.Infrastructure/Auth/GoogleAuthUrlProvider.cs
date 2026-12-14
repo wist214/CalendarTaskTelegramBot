@@ -25,7 +25,7 @@ namespace CalendarEvent.Infrastructure.Auth
         public string GetAuthorizationUrl(string userId)
         {
             // Собираем redirectUri
-            var host = Environment.GetEnvironmentVariable("WEBSITE_HOSTNAME");
+            var host = Environment.GetEnvironmentVariable("MY_WEBSITE_HOSTNAME");
             var redirectUri = $"https://{host}/api/oauth2callback";
 
             // Логируем его для отладки

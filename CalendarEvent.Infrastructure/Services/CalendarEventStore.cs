@@ -28,7 +28,6 @@ namespace CalendarEvent.Infrastructure.Services
 
         public async Task<CreatedCalendarItem> CreateAsync(string userId, string title, CancellationToken ct)
         {
-            CreatedCalendarItem result = null;
             var token = await userTokenStore.GetAsync(userId, ct);
 
             if (token == null)
@@ -42,16 +41,17 @@ namespace CalendarEvent.Infrastructure.Services
             {
                 var task = new CalendarTask(parsedResult.Task.Title, parsedResult.Task.Due, false);
                 var createdTask = await calendarClient.CreateTaskAsync(task, token, ct);
-                result = new CreatedCalendarItem(MessageType.Task, createdTask.Title, createdTask.Due, null);
+                return new CreatedCalendarItem(MessageType.Task, createdTask.Title, createdTask.Due, null);
             }
-            else if (parsedResult.Type == MessageType.Meeting && parsedResult.Meeting != null)
+            
+            if (parsedResult.Type == MessageType.Meeting && parsedResult.Meeting != null)
             {
                 var meeting = new CalendarMeeting(parsedResult.Meeting.Title, parsedResult.Meeting.Start, parsedResult.Meeting.End);
                 var createdMeeting = await calendarClient.CreateMeetingAsync(meeting, token, ct);
-                result = new CreatedCalendarItem(MessageType.Meeting, createdMeeting.Title, createdMeeting.Start, createdMeeting.End);
+                return new CreatedCalendarItem(MessageType.Meeting, createdMeeting.Title, createdMeeting.Start, createdMeeting.End);
             }
 
-            return result;
+            throw new InvalidOperationException($"Could not parse message into Task or Meeting: '{title}'");
         }
     }
 }

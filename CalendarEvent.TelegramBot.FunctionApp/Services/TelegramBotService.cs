@@ -56,7 +56,31 @@ namespace CalendarEvent.TelegramBot.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error handling Telegram update");
+                var updateId = update?.Id ?? 0;
+                var messageId = update?.Message?.MessageId ?? 0;
+                var userId = update?.Message?.From?.Id.ToString() ?? "unknown";
+                var chatId = update?.Message?.Chat?.Id ?? 0;
+                var messageText = update?.Message?.Text ?? "[no text]";
+                var messageType = update?.Message?.Type.ToString() ?? "unknown";
+
+                _logger.LogError(ex, 
+                    "Error handling Telegram update. " +
+                    "UpdateId: {UpdateId}, " +
+                    "MessageId: {MessageId}, " +
+                    "UserId: {UserId}, " +
+                    "ChatId: {ChatId}, " +
+                    "MessageType: {MessageType}, " +
+                    "MessageText: {MessageText}, " +
+                    "ExceptionType: {ExceptionType}, " +
+                    "ExceptionMessage: {ExceptionMessage}",
+                    updateId,
+                    messageId,
+                    userId,
+                    chatId,
+                    messageType,
+                    messageText,
+                    ex.GetType().FullName,
+                    ex.Message);
             }
         }
 

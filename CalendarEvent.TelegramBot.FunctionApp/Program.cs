@@ -1,13 +1,12 @@
-using System;
 using Azure.Data.Tables;
 using CalendarEvent.Application.Extensions;
 using CalendarEvent.Infrastructure.Extensions;
 using CalendarEvent.Infrastructure.Settings;
 using CalendarEvent.TelegramBot.FunctionApp;
+using CalendarEvent.TelegramBot.FunctionApp.Middleware;
 using CalendarEvent.TelegramBot.Services;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Builder;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Telegram.Bot;
@@ -15,6 +14,9 @@ using Telegram.Bot;
 var builder = FunctionsApplication.CreateBuilder(args);
 
 builder.ConfigureFunctionsWebApplication();
+
+// Register exception handling middleware
+builder.UseMiddleware<ExceptionHandlingMiddleware>();
 
 builder.Services
     .AddApplicationInsightsTelemetryWorkerService()
@@ -37,7 +39,7 @@ builder.Services.AddHostedService<WebhookSetupService>();
 
 var storageConn = Environment.GetEnvironmentVariable("AzureWebJobsStorage");
 if (string.IsNullOrWhiteSpace(storageConn))
-    throw new InvalidOperationException("Не найдена настройка AzureWebJobsStorage");
+    throw new InvalidOperationException("пїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ AzureWebJobsStorage");
 builder.Services.AddSingleton(sp => new TableServiceClient(storageConn));
 
 builder.Build().Run();
